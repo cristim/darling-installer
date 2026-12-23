@@ -194,10 +194,9 @@ static std::string childText(xmlNodePtr node, const char* name)
 	return std::string();
 }
 
-// The paths of all regular files in the archive
-std::vector<std::string> XARArchive::listFiles()
+std::vector<XARArchive::Entry> XARArchive::entries()
 {
-	std::vector<std::string> rv;
+	std::vector<Entry> rv;
 	
 	m_context->node = nullptr;
 	xmlXPathObjectPtr obj = xmlXPathEvalExpression((const xmlChar*) "/xar/toc//file", m_context);
@@ -205,17 +204,48 @@ std::vector<std::string> XARArchive::listFiles()
 	for (int i = 0; obj != nullptr && obj->nodesetval != nullptr && i < obj->nodesetval->nodeNr; i++)
 	{
 		xmlNodePtr node = obj->nodesetval->nodeTab[i];
+		const std::string mode = childText(node, "mode");
+		Entry entry = { {}, childText(node, "type"), !mode.empty(), (unsigned) strtoul(mode.c_str(), nullptr, 8), node };
 		
-		if (childText(node, "type") != "file")
-			continue;
-		
-		std::string path;
 		for (xmlNodePtr n = node; n != nullptr && n->type == XML_ELEMENT_NODE && xmlStrcmp(n->name, (const xmlChar*) "file") == 0; n = n->parent)
-			path = childText(n, "name") + (path.empty() ? "" : "/" + path);
-		rv.push_back(path);
+			entry.names.insert(entry.names.begin(), childText(n, "name"));
+		rv.push_back(entry);
 	}
 	if (obj != nullptr)
 		xmlXPathFreeObject(obj);
+	return rv;
+}
+
+// By node, not by path: names need no quoting, and names differing only in case stay apart
+Reader* XARArchive::openEntry(const Entry& entry)
+{
+	m_context->node = entry.node;
+	xmlXPathObjectPtr obj = xmlXPathEvalExpression((const xmlChar*) "data", m_context);
+	std::unique_ptr<xmlXPathObject, void (*)(xmlXPathObjectPtr)> owner(obj, xmlXPathFreeObject);
+	if (obj == nullptr || obj->nodesetval == nullptr || obj->nodesetval->nodeNr == 0)
+		return nullptr;
+	
+	Reader* reader = openFile(obj->nodesetval);
+	if (!reader)
+		throw std::runtime_error("Unknown encoding of an archive entry");
+	return reader;
+}
+
+// The paths of all regular files in the archive
+std::vector<std::string> XARArchive::listFiles()
+{
+	std::vector<std::string> rv;
+	
+	for (const Entry& entry : entries())
+	{
+		if (entry.type != "file")
+			continue;
+		
+		std::string path;
+		for (const std::string& name : entry.names)
+			path += (path.empty() ? "" : "/") + name;
+		rv.push_back(path);
+	}
 	return rv;
 }
 

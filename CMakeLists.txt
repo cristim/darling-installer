@@ -63,6 +63,7 @@ add_darling_executable(installer
 	src/main-installer.cpp
 	src/main-uninstaller.cpp
 	src/main-pkgutil.cpp
+	src/pkg/Expand.cpp
 )
 
 target_link_libraries(installer z lzma bz2 xml2 cxx CoreFoundation Foundation)

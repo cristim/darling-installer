@@ -5,6 +5,7 @@
 #include "pkg/ReceiptsDb.h"
 #include "bom/BOMPathElement.h"
 #include "bom/BOMFilesBTree.h"
+#include "pkg/Expand.h"
 #include <cstring>
 #include <stdexcept>
 #include <regex>
@@ -26,6 +27,7 @@ int main_pkgutil(int argc, char** argv)
 	std::regex pkgs_re;
 	bool pkgs = false, pkgs_plist = false, files = false, forget = false, pkginfo = false,
 			pkginfo_plist = false;
+	const char* expandPackagePath = nullptr;
 	bool only_files = false, only_dirs = false;
 	
 	struct option pkgutil_options[] = {
@@ -39,6 +41,8 @@ int main_pkgutil(int argc, char** argv)
 		{ "forget", required_argument, 0, 0},
 		{ "pkg-info", required_argument, 0, 0},
 		{ "pkg-info-plist", required_argument, 0, 0},
+		{ "verbose", no_argument, 0, 'v'},
+		{ "expand", required_argument, 0, 0},
 		{ nullptr, 0, 0, 0}
 	};
 	if (argc < 2)
@@ -50,8 +54,13 @@ int main_pkgutil(int argc, char** argv)
 		{
 			int c, option_index;
 
-			c = getopt_long_only(argc, argv, "", pkgutil_options, &option_index);
+			c = getopt_long_only(argc, argv, "v", pkgutil_options, &option_index);
 
+			if (c == 'v') // the extra context it asks for is not printed yet
+				continue;
+			// getopt has printed what is wrong
+			if (c == '?' && strcmp(argv[argc - 1], "--expand") == 0)
+				return 1;
 			if (c != 0)
 				break;
 
@@ -106,12 +115,24 @@ int main_pkgutil(int argc, char** argv)
 					pkginfo_plist = true;
 					packageId = optarg;
 					break;
+				case 11: // expand
+					if (expandPackagePath)
+						throw std::runtime_error("--expand specified multiple times");
+					expandPackagePath = optarg;
+					break;
 			}
 		}
 		
-		if (optind < argc)
+		// --expand takes the directory as the one argument that is not an option's
+		if (expandPackagePath && optind == argc)
+		{
+			std::cerr << "error: 'pkgutil --expand' requires two arguments\n";
 			showHelp();
-		if (int(pkgs) + int(pkgs_plist) + int(files) + int(forget) + int(pkginfo) + int(pkginfo_plist) > 1)
+		}
+		if (argc - optind != (expandPackagePath ? 1 : 0))
+			showHelp();
+		if (int(pkgs) + int(pkgs_plist) + int(files) + int(forget) + int(pkginfo) + int(pkginfo_plist)
+				+ int(expandPackagePath != nullptr) > 1)
 			throw std::runtime_error("Multiple commands specified");
 		
 		if (pkgs_reStr != nullptr)
@@ -145,6 +166,10 @@ int main_pkgutil(int argc, char** argv)
 		{
 			showPackageInfo(packageId, pkginfo_plist);
 		}
+		else if (expandPackagePath)
+		{
+			expandPackage(expandPackagePath, argv[optind]);
+		}
 		else
 			showHelp();
 		
@@ -169,6 +194,7 @@ void showHelp()
 			"\t--volume path          Perform operations on specified volume ('/' by default).\n"
 			"\t--only-files           List only files (use with --files command).\n"
 			"\t--only-dirs            List only directories (use with --files command).\n"
+			"\t--verbose, -v          Accepted for compatibility; has no effect yet.\n"
 			"\n";
 	std::cerr << "COMMANDS:\n"
 			"\t--packages, --pkgs     List all installed package IDs.\n"
@@ -177,7 +203,8 @@ void showHelp()
 			"\t--files pkgId          List files installed by package 'pkgId'.\n"
 			"\t--forget pkgId         Remove package 'pkgId' from installer's database.\n"
 			"\t--pkg-info pkgId       Show installation information on package 'pkgId'.\n"
-			"\t--pkg-info-plist pkgId Show installation information on package 'pkgId' in plist format.\n";
+			"\t--pkg-info-plist pkgId Show installation information on package 'pkgId' in plist format.\n"
+			"\t--expand pkg dir       Expand the flat package 'pkg' into 'dir', which must not exist.\n";
 	exit(1);
 }
 

@@ -9,6 +9,19 @@
 class XARArchive : public RandomAccessDirectory
 {
 public:
+	// A file or directory of the table of contents, a directory before what is in it
+	struct Entry
+	{
+		std::vector<std::string> names; // from the top of the archive
+		std::string type;
+		bool hasMode;
+		unsigned mode;
+		xmlNodePtr node;
+	};
+	std::vector<Entry> entries();
+	// nullptr for an entry without data
+	Reader* openEntry(const Entry& entry);
+
 	XARArchive(std::shared_ptr<Reader> reader);
 	virtual ~XARArchive();
 	virtual Reader* openFile(const std::string& path) override;
