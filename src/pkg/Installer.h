@@ -119,7 +119,6 @@ private:
 	void uninstall(std::shared_ptr<BOMStore> bom, const char* prefix);
 	static void removeDirectory(const char* dir);
 	void extractFile(std::shared_ptr<Reader> reader, const char* dest, const struct stat* st = nullptr);
-	static bool isSafeArchivePath(const std::string& name);
 	void applyOwner(const char* path, const struct stat& st, int flags);
 	static void applyMtime(const char* path, const struct stat& st, int flags);
 	

@@ -17,6 +17,7 @@
 #include "archive/GzipReader.h"
 #include "archive/PbzxReader.h"
 #include "archive/CPIOArchive.h"
+#include "archive/ArchivePath.h"
 #include "DistributionXml.h"
 #include "PackageInfoXml.h"
 #include "ReceiptsDb.h"
@@ -1280,24 +1281,6 @@ void Installer::extractPayload(const char* payloadFileName, std::string destinat
 			applyMtime(path.c_str(), st, 0);
 		}
 	}
-}
-
-bool Installer::isSafeArchivePath(const std::string& name)
-{
-	// A payload entry is relative to the destination directory, so no
-	// component may climb out of it.
-	size_t pos = 0;
-	
-	while (pos <= name.length())
-	{
-		size_t end = name.find('/', pos);
-		if (end == std::string::npos)
-			end = name.length();
-		if (name.compare(pos, end - pos, "..") == 0)
-			return false;
-		pos = end + 1;
-	}
-	return true;
 }
 
 void Installer::applyOwner(const char* path, const struct stat& st, int flags)
