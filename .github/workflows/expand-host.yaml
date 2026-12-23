@@ -1,0 +1,42 @@
+name: "host tests: pkgutil --expand"
+on:
+  push:
+    branches: [ci-proof/expand-host]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arm: base, sha: a4f2b887bdfbc9b2da9f8caac4cb40ea2b5b7866 }
+          - { arm: alone, sha: 67e17e26fa0036495db50884e10e7392292be825 }
+          - { arm: merged, sha: HEAD }
+    name: ${{ matrix.arm }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: |
+          set -eu
+          dpkg -s libxml2-dev liblzma-dev libbz2-dev zlib1g-dev >/dev/null 2>&1 || { sudo apt-get update -q && sudo apt-get install -yq libxml2-dev liblzma-dev libbz2-dev zlib1g-dev; }
+          git worktree add -q ../tree ${{ matrix.sha }}
+          # the host build needs RecordIterator::operator-- of the harness commit
+          git show e8671bcaa061c0fa366b7a48c3df92a6a7543d94:src/bom/BOMBTreeNode.h > ../tree/src/bom/BOMBTreeNode.h
+          bash ci/host.sh "$PWD/../tree" "$PWD/../plain"
+          bash ci/host.sh "$PWD/../tree" "$PWD/../asan" -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
+      - name: pkgutil-expand.sh, plain
+        if: ${{ !cancelled() }}
+        run: sh tests/pkgutil-expand.sh ../plain/pkgutil
+      - name: pkgutil-expand.sh, ASan and UBSan
+        if: ${{ !cancelled() }}
+        env: { ASAN_OPTIONS: detect_leaks=0 }
+        run: sh tests/pkgutil-expand.sh ../asan/pkgutil
+      - name: host-paths.sh
+        if: ${{ !cancelled() && matrix.arm == 'merged' }}
+        run: |
+          S=$(dirname "$(readlink -f "$(command -v swift)")")/../lib/swift
+          SWIFT_LIB=$(cd "$S" && pwd) sh tests/host-paths.sh > ../hp.log 2>&1 && rc=0 || rc=$?
+          grep -v '^ok' ../hp.log | tail -40; grep -c '^ok' ../hp.log; exit $rc
